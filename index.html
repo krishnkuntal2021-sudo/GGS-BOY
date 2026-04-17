@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>India AI | Super Save</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: white; font-family: sans-serif; }
+        .user-bubble { background: #e8f0fe; color: #174ea6; align-self: flex-end; border-radius: 18px 18px 4px 18px; padding: 12px; max-width: 85%; border: 1px solid #d2e3fc; }
+        .ai-bubble { background: #ffffff; color: #3c4043; align-self: flex-start; border-radius: 4px 18px 18px 18px; padding: 12px; max-width: 85%; border: 1px solid #f1f3f4; }
+        #sidebar { transition: transform 0.3s ease-in-out; z-index: 50; }
+        .active-chat { background: #e8f0fe !important; border-right: 4px solid #1a73e8; color: #1a73e8 !important; font-weight: 600; }
+        .menu-close { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0 12px; }
+    </style>
+</head>
+<body class="bg-white">
+
+    <header class="h-14 border-b flex items-center justify-between px-4 shrink-0 bg-white z-40">
+        <div class="flex items-center gap-3">
+            <button onclick="toggleSidebar(true)" class="lg:hidden text-slate-600 p-2"><i class="fas fa-bars text-xl"></i></button>
+            <h1 class="text-xl font-bold text-blue-600 italic">INDIA AI</h1>
+        </div>
+        <div class="text-[10px] font-bold bg-blue-50 text-blue-600 px-3 py-1 rounded-full border border-blue-100 uppercase">
+            <i class="fas fa-shield-alt mr-1"></i> Force-Save Active
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden relative">
+        <aside id="sidebar" class="fixed lg:relative w-72 h-full bg-slate-50 border-r -translate-x-full lg:translate-x-0 flex flex-col z-50">
+            <div class="p-4 flex flex-col h-full">
+                <div class="flex gap-2 mb-6">
+                    <button onclick="newChat()" class="flex-1 py-3 bg-blue-600 text-white rounded-xl shadow-md font-bold flex items-center justify-center gap-2 active:scale-95 transition">
+                        <i class="fas fa-plus"></i> New Chat
+                    </button>
+                    <button onclick="toggleSidebar(false)" class="lg:hidden menu-close active:scale-90 transition">
+                        <i class="fas fa-times text-slate-500"></i>
+                    </button>
+                </div>
+                
+                <p class="text-[10px] uppercase text-slate-400 font-bold mb-3 ml-1 tracking-widest">History (Saved)</p>
+                <div id="historyList" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
+
+                <button onclick="hardReset()" class="mt-4 w-full py-2 text-xs text-red-400 hover:text-red-500">
+                    <i class="fas fa-sync mr-1"></i> Refresh Storage
+                </button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col relative bg-white">
+            <div id="chatDisplay" class="flex-1 overflow-y-auto p-4 flex flex-col gap-5 lg:px-48 pb-10">
+                <div id="welcome" class="m-auto text-center">
+                    <div class="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4 shadow-lg"><i class="fas fa-robot"></i></div>
+                    <h2 class="text-2xl font-bold text-slate-800">Radhe Radhe, user</h2>
+                    <p class="text-slate-500 text-sm mt-1">Chats are now being forced to mobile memory.</p>
+                </div>
+            </div>
+
+            <div class="p-4 bg-white border-t shrink-0">
+                <div class="max-w-3xl mx-auto flex items-center gap-2 bg-slate-50 p-2 rounded-full border border-slate-200 focus-within:bg-white focus-within:shadow-md transition">
+                    <input id="userInput" type="text" placeholder="Type here..." class="flex-1 bg-transparent px-4 py-2 outline-none text-sm">
+                    <button onclick="send()" class="bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-lg active:scale-90">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ==========================================
+        const CONFIG = {
+            API_KEY: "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", // <-- LINE 83
+            MODELS: ["deepseek/deepseek-r1:free", "openrouter/free"] //
+        };
+        // ==========================================
+
+        // Initialize state from Storage
+        let historyData = JSON.parse(localStorage.getItem('india_ai_final_v18') || '[]');
+        let currentId = null;
+
+        window.onload = () => renderHistory();
+
+        function forceSave() {
+            localStorage.setItem('india_ai_final_v18', JSON.stringify(historyData));
+            renderHistory();
+        }
+
+        async function send() {
+            const inp = document.getElementById('userInput');
+            const msg = inp.value.trim();
+            if (!msg) return;
+
+            if (!currentId) {
+                currentId = Date.now();
+                historyData.unshift({ id: currentId, title: msg.substring(0, 25), messages: [] });
+                forceSave(); // Save early to create the record
+            }
+
+            const chat = historyData.find(c => c.id == currentId);
+            chat.messages.push({ role: 'user', content: msg });
+            forceSave(); // Save user message
+            
+            inp.value = '';
+            document.getElementById('welcome').classList.add('hidden');
+            appendBubble('user', msg);
+
+            const aiBubble = appendBubble('assistant', 'Thinking...');
+            
+            try {
+                let responseData = null;
+                for (let modelId of CONFIG.MODELS) {
+                    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                        method: "POST",
+                        headers: { 
+                            "Authorization": `Bearer ${CONFIG.API_KEY}`, 
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({ model: modelId, messages: chat.messages })
+                    });
+                    responseData = await res.json();
+                    if (!responseData.error) break;
+                }
+
+                if(responseData.error) {
+                    aiBubble.innerHTML = `Error: ${responseData.error.message}`;
+                } else {
+                    let reply = responseData.choices[0].message.content;
+                    reply = reply.replace(/google/gi, "Krishna"); // Identity switch
+                    chat.messages.push({ role: 'assistant', content: reply });
+                    aiBubble.innerHTML = marked.parse(reply);
+                    forceSave(); // Save AI reply immediately
+                }
+            } catch (e) { aiBubble.innerHTML = "Error! Check internet."; }
+        }
+
+        function appendBubble(role, text) {
+            const box = document.getElementById('chatDisplay');
+            const div = document.createElement('div');
+            div.className = role === 'user' ? 'user-bubble' : 'ai-bubble prose text-sm';
+            div.innerHTML = role === 'user' ? text : marked.parse(text);
+            box.appendChild(div);
+            box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+            return div;
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('historyList');
+            list.innerHTML = '';
+            historyData.forEach(chat => {
+                const btn = document.createElement('div');
+                btn.className = `p-3 rounded-xl cursor-pointer truncate text-sm mb-1 ${currentId == chat.id ? 'active-chat shadow-sm' : 'hover:bg-slate-200'}`;
+                btn.innerHTML = `<i class="far fa-comment-dots mr-2"></i> ${chat.title}`;
+                btn.onclick = () => loadChat(chat.id);
+                list.appendChild(btn);
+            });
+        }
+
+        function loadChat(id) {
+            currentId = id;
+            document.getElementById('chatDisplay').innerHTML = '';
+            document.getElementById('welcome').classList.add('hidden');
+            const chat = historyData.find(c => c.id == id);
+            chat.messages.forEach(m => appendBubble(m.role, m.content));
+            renderHistory();
+            if(window.innerWidth < 1024) toggleSidebar(false);
+        }
+
+        function hardReset() { location.reload(); }
+        function toggleSidebar(s) { document.getElementById('sidebar').classList.toggle('-translate-x-full', !s); }
+        function newChat() { currentId = null; document.getElementById('chatDisplay').innerHTML = ''; document.getElementById('welcome').classList.remove('hidden'); toggleSidebar(false); }
+        document.getElementById('userInput').onkeypress = (e) => e.key === 'Enter' && send();
+    </script>
+</body>
+</html>
+
